@@ -1,0 +1,155 @@
+version: "3.9"
+
+services:
+  # PostgreSQL - общая база данных для всех сервисов
+  postgres:
+    image: postgres:16-alpine
+    container_name: postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - monorepo-network
+
+  # Dobrika Search Engine
+  dobrika-search:
+    build:
+      context: ./Dobrika-Search
+      dockerfile: Dockerfile
+    image: dobrika-search:latest
+    container_name: dobrika-search-server
+    ports:
+      - "8088:8088"
+    environment:
+      - DOBRIKA_ADDR=0.0.0.0
+      - DOBRIKA_PORT=8088
+      - DOBRIKA_DB_PATH=/app/db
+      - DOBRIKA_COLD_MIN=30
+      - DOBRIKA_HOT_MIN=15
+      - DOBRIKA_SEARCH_OFFSET=0
+      - DOBRIKA_SEARCH_LIMIT=5
+      - DOBRIKA_GEO_INDEX=9
+      - DOBRIKA_LOG_REQUESTS=1
+    restart: unless-stopped
+    networks:
+      - monorepo-network
+    volumes:
+      - dobrika-db:/app/db
+
+  # User Service
+  user-service:
+    build:
+      context: ./user-service
+      dockerfile: Dockerfile
+    image: user-service:latest
+    container_name: user-service
+    ports:
+      - "8081:8081"
+    environment:
+      - SQL_HOST=postgres
+      - SQL_PORT=5432
+      - SQL_USER=postgres
+      - SQL_PASSWORD=postgres
+      - SQL_NAME=postgres
+      - PORT=8081
+    networks:
+      - monorepo-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Customer Service
+  customer-service:
+    build:
+      context: ./customer-service
+      dockerfile: Dockerfile
+    image: customer-service:latest
+    container_name: customer-service
+    ports:
+      - "8082:8082"
+    environment:
+      - SQL_HOST=postgres
+      - SQL_PORT=5432
+      - SQL_USER=postgres
+      - SQL_PASSWORD=postgres
+      - SQL_NAME=postgres
+      - PORT=8082
+    networks:
+      - monorepo-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Task Service
+  task-service:
+    build:
+      context: ./task-service
+      dockerfile: Dockerfile
+    image: task-service:latest
+    container_name: task-service
+    ports:
+      - "8083:8083"
+    environment:
+      - SQL_HOST=postgres
+      - SQL_PORT=5432
+      - SQL_USER=postgres
+      - SQL_PASSWORD=postgres
+      - SQL_NAME=postgres
+      - PORT=8083
+      - SEARCH_BASE_URL=http://dobrika-search:8088
+      - SEARCH_INDEX_TIMEOUT=3s
+      - SEARCH_SEARCH_TIMEOUT=2s
+      - SEARCH_SCHEDULER_INTERVAL=30s
+      - SEARCH_SCHEDULER_BATCH_SIZE=200
+      - SEARCH_SCHEDULER_MAX_RETRIES=3
+    networks:
+      - monorepo-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      dobrika-search:
+        condition: service_started
+    restart: unless-stopped
+
+  # Max Bot
+  max-bot:
+    build:
+      context: ./max-bot
+      dockerfile: Dockerfile
+    image: max-bot:latest
+    container_name: max-bot
+    ports:
+      - "8080:8080"
+    environment:
+      - USER_SERVICE_URL=user-service:8081
+      - CUSTOMER_SERVICE_URL=customer-service:8082
+      - TASK_SERVICE_URL=task-service:8083
+      - PORT=8080
+    networks:
+      - monorepo-network
+    depends_on:
+      - user-service
+      - customer-service
+      - task-service
+    restart: unless-stopped
+
+networks:
+  monorepo-network:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  dobrika-db:
+

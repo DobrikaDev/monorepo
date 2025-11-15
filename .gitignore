@@ -1,0 +1,46 @@
+# Binaries and executables
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Build artifacts
+build/
+dist/
+*.a
+*.o
+
+# Coverage reports
+coverage.*
+*.coverprofile
+profile.cov
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# IDE/Editor files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Go workspace
+go.work
+go.work.sum
+
+# Vendor directories (uncomment if needed)
+# vendor/
+
+# Temporary files
+*.tmp
+*.log
+tmp/
+temp/
+
